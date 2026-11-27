@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Picnic Ants</title>
+<meta name="description" content="An ad-free, private pixel puzzle for the family. Ant colonies march out of color cups to carry off pixel food.">
+<meta name="theme-color" content="#4f9f3e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Picnic Ants">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preload" href="fredoka.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:'Fredoka';font-style:normal;font-weight:300 700;font-display:swap;src:url(fredoka.woff2) format('woff2')}
+/* VOICE occasion: a family game, bright and friendly
+   IDEA a picnic blanket: pixel food on gingham, ant colonies marching out of paper cups
+   PICTURE the live board itself, cups and slots drawn below it
+   COLOUR grass green ground, red gingham on cream, cup colours from the food
+   TYPE Fredoka 700 + Fredoka 500
+   LAYOUT one screen: slim header, board, active slots, cup tray; same stack on phone */
+:root{color-scheme:light;--grass:#4f9f3e;--grass2:#5aae47;--cream:#fff6e5;--ink:#22301a;--red:#d93a3a;--wood:#c98b4a}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--grass);background-image:radial-gradient(circle at 25% 30%,var(--grass2) 0 2px,transparent 3px),radial-gradient(circle at 75% 70%,var(--grass2) 0 2px,transparent 3px);background-size:22px 22px;color:var(--ink);font:16px/1.4 Fredoka,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;user-select:none}
+#app{height:100%;max-width:680px;margin:0 auto;display:flex;flex-direction:column;padding-top:max(10px,env(safe-area-inset-top,0px));padding-bottom:max(8px,env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.brand{font-weight:700;font-size:clamp(18px,5vw,24px);white-space:nowrap;color:#fff;letter-spacing:-.01em;margin-right:auto;text-shadow:0 2px 0 #2f6b22}
+.btn{font:600 15px Fredoka,system-ui,sans-serif;min-height:40px;padding:0 13px;border:0;border-radius:999px;background:var(--cream);color:var(--ink);box-shadow:0 3px 0 #2f6b22;cursor:pointer}
+.btn:active{transform:translateY(2px);box-shadow:0 1px 0 #2f6b22}
+.btn.red{background:var(--red);color:#fff;box-shadow:0 3px 0 #8f1f1f}
+.btn:disabled{opacity:.5;cursor:default}
+.btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.sub{display:flex;align-items:center;gap:10px;margin:8px 0 4px;color:#fff}
+#lvlName{font-weight:600;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hint{font-size:14px;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tag{font-size:13px;font-weight:600;padding:2px 8px;border-radius:999px;background:rgba(0,0,0,.22);white-space:nowrap}
+.bar{flex:1;height:10px;border-radius:9px;background:rgba(0,0,0,.2);overflow:hidden;min-width:60px}
+.bar i{display:block;height:100%;width:0;background:#ffd23f;border-radius:9px;transition:width .2s}
+#stage{flex:1;position:relative;touch-action:manipulation}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.ov{position:fixed;inset:0;background:rgba(18,32,10,.6);display:flex;align-items:center;justify-content:center;padding:16px;z-index:5}
+.card{background:var(--cream);border-radius:22px;padding:20px;width:100%;max-width:460px;max-height:100%;overflow:auto;box-shadow:0 8px 0 rgba(0,0,0,.2)}
+.card h2{margin:0 0 6px;font-size:30px;line-height:1.05;letter-spacing:-.02em}
+.card p{margin:0 0 14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:8px;margin:8px 0 16px}
+.grid button{font:600 16px Fredoka,system-ui,sans-serif;height:48px;border:0;border-radius:12px;background:#fff;color:var(--ink);box-shadow:0 3px 0 #e2cfa9;cursor:pointer}
+.grid button.done{background:#ffd23f}
+.grid button:disabled{background:#efe3cc;color:#b6a585;box-shadow:none;cursor:default}
+.mine{display:flex;flex-direction:column;gap:6px;margin:8px 0 16px}
+.mine div{display:flex;gap:8px;align-items:center}
+.mine button.play{flex:1;text-align:left;font:600 16px Fredoka,system-ui,sans-serif;min-height:44px;border:0;border-radius:12px;background:#fff;padding:0 12px;box-shadow:0 3px 0 #e2cfa9;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mine button.del{font:600 14px Fredoka,system-ui,sans-serif;min-height:44px;border:0;border-radius:12px;background:#f3d9d9;color:#8f1f1f;padding:0 12px;cursor:pointer}
+h3{margin:4px 0 0;font-size:18px}
+.muted{color:#6d6150;font-size:14px}
+label.sl{display:grid;grid-template-columns:7em 1fr 2em;align-items:center;gap:8px;margin:4px 0;font-weight:500}
+input[type=range]{width:100%;accent-color:var(--red)}
+input[type=text]{font:500 16px Fredoka,system-ui,sans-serif;width:100%;padding:10px 12px;border:2px solid #e2cfa9;border-radius:12px;background:#fff;margin:6px 0 12px}
+.file{display:block;text-align:center;padding:14px;border:2px dashed #d9b98a;border-radius:14px;cursor:pointer;font-weight:600;margin-bottom:10px}
+.file input{display:none}
+.pv{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:4px 0 10px}
+.pv div{aspect-ratio:1;border-radius:12px;overflow:hidden;background:repeating-conic-gradient(#f2e6cf 0 25%,#fff 0 50%) 0 0/16px 16px;display:flex;align-items:center;justify-content:center}
+.pv img,.pv canvas{max-width:100%;max-height:100%;display:block}
+.pv img{object-fit:contain;width:100%;height:100%}
+.pv span{display:block;text-align:center;font-size:13px;color:#6d6150;margin-top:4px}
+.checks{display:flex;flex-wrap:wrap;gap:6px 16px;margin:8px 0}
+.checks label{display:flex;align-items:center;gap:6px;font-weight:500;min-height:32px}
+.checks input{width:20px;height:20px;accent-color:var(--red)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0 4px}
+.seg button{font:600 15px Fredoka,system-ui,sans-serif;min-height:42px;border:2px solid #e2cfa9;border-radius:12px;background:#fff;color:var(--ink);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <header>
+    <div class="brand">Picnic Ants</div>
+    <button class="btn" id="bLevels">Levels</button>
+    <button class="btn" id="bRetry">Restart</button>
+    <button class="btn red" id="bPhoto">Photo</button>
+  </header>
+  <div class="sub"><span id="lvlName">Level 1</span><span class="tag" id="tag"></span><div class="bar"><i id="prog"></i></div></div>
+  <div class="sub" style="margin-top:0"><span id="hint"></span></div>
+  <div id="stage"><canvas id="cv"></canvas></div>
+</div>
+
+<div class="ov" id="ovEnd" hidden><div class="card">
+  <h2 id="endTitle">Picnic cleared</h2>
+  <p id="endText"></p>
+  <div class="row"><button class="btn" id="endLevels">Levels</button><button class="btn red" id="endGo">Next level</button></div>
+</div></div>
+
+<div class="ov" id="ovLevels" hidden><div class="card">
+  <div class="row" style="justify-content:space-between"><h2>Levels</h2><button class="btn" data-close>Close</button></div>
+  <h3 id="mineHead">My pictures</h3>
+  <div class="mine" id="mine"></div>
+  <h3>Picnic levels</h3>
+  <div class="grid" id="lvGrid"></div>
+</div></div>
+
+<div class="ov" id="ovPhoto" hidden><div class="card">
+  <div class="row" style="justify-content:space-between"><h2>Photo level</h2><button class="btn" data-close>Close</button></div>
+  <p class="muted">Close-ups with a plain background work best: a pet, a face, a toy, a drawing. Your picture never leaves this device.</p>
+  <label class="file">Choose a picture<input type="file" id="mkFile" accept="image/*"></label>
+  <div class="pv"><div><img id="mkOrig" alt=""></div><div><canvas id="mkPrev" width="480" height="480"></canvas></div><span>Your picture</span><span>Pixel level</span></div>
+  <label class="sl">Detail <input type="range" id="mkSize" min="16" max="48" value="32"><span id="mkSizeV">32</span></label>
+  <label class="sl">Colors <input type="range" id="mkCols" min="3" max="10" value="7"><span id="mkColsV">7</span></label>
+  <label class="sl">Cup spaces <input type="range" id="mkSlots" min="3" max="6" value="4"><span id="mkSlotsV">4</span></label>
+  <div class="checks">
+    <label><input type="checkbox" id="mkBg" checked> Remove background</label>
+    <label><input type="checkbox" id="mkLine" checked> Dark outline</label>
+    <label><input type="checkbox" id="mkPop" checked> Brighter colors</label>
+  </div>
+  <div class="seg" id="mkDiff"><button data-d="0.15">Easy</button><button data-d="0.4" aria-pressed="true">Tricky</button><button data-d="0.7">Hard</button></div>
+  <input type="text" id="mkName" placeholder="Name it (e.g. Biscuit the dog)" maxlength="40">
+  <div class="row"><span class="muted" id="mkMsg"></span><button class="btn red" id="mkGo" disabled>Save and play</button></div>
+</div></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const rngOf=seed=>{let a=seed>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}};
+const hash=s=>{let h=2166136261;for(const ch of String(s)){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0};
+
+/* ---------- original pixel-art levels (bg = a background colour that frames and buries the picture) ---------- */
+const ARTS=[
+ {name:'Sweetheart',slots:5,pal:{R:'#e5383b',W:'#ffd6dc'},rows:[
+  '..RR...RR..','.RRRR.RRRR.','RRWRRRRRRRR','RWRRRRRRRRR','RRRRRRRRRRR','.RRRRRRRRR.','..RRRRRRR..','...RRRRR...','....RRR....','.....R.....']},
+ {name:'Cherry pair',slots:5,pal:{R:'#d7263d',W:'#ffc2c8',G:'#7a4b2a',L:'#3fa34d'},rows:[
+  '.........LL..','.......LLLG..','......G...G..','.....G....G..','....G.....G..','...G......G..','..RRR....RRR.','.RRWRR..RRWRR','.RWRRR..RWRRR','.RRRRR..RRRRR','.RRRRR..RRRRR','..RRR....RRR.']},
+ {name:'Strawberry',slots:5,pal:{R:'#e5383b',Y:'#ffe08a',L:'#3fa34d'},rows:[
+  '.....L.L.....','...LLLLLLL...','..RRLLLLLRR..','.RRRRRLRRRRR.','RRYRRRRRRYRRR','RRRRRYRRRRRRR','RRRRRRRRYRRRR','.RYRRRRRRRRR.','.RRRRRYRRRYR.','..RRRRRRRRR..','...RRYRRRR...','....RRRRR....','.....RRR.....']},
+ {name:'Toadstool',slots:5,bg:'#a7d8ff',pal:{R:'#e5383b',W:'#fff4e6',C:'#f2d7a6',K:'#2b2d42'},rows:[
+  '....RRRRR....','..RRWWRRRRR..','.RRWWRRRWWRR.','.RRRRRRRWWRR.','RRWWRRRRRRRWR','RRWWRRRWWRRRR','RRRRRRRWWRRRR','..CCCCCCCCC..','....CCCCC....','....CKCKC....','....CCCCC....','....CCCCC....','.....CCC.....']},
+ {name:'Melon slice',slots:4,bg:'#ffe58a',pal:{L:'#2e7d32',G:'#7cc576',W:'#e8f5d0',R:'#ff4d5e',K:'#2b2d42'},rows:[
+  'LGGGGGGGGGGGGGL','.LWRRRRRRRRRWL.','.LWRRKRRRKRRWL.','..LWRRRRRRRWL..','..LWRKRRRKRWL..','...LWRRRRRWL...','....LWRKRWL....','.....LWRWL.....','......LWL......','.......L.......']},
+ {name:'Goldfish',slots:4,bg:'#8fd3ff',pal:{O:'#ff8c1a',Y:'#ffd23f',W:'#ffffff',K:'#2b2d42',B:'#2f5fd0'},rows:[
+  '......OOOO.....','....OOOOOOOO..B','..OOWOOOOOOOOBB','.OOKWOOYOOOOBBB','OOOOOOYOOOOOOBB','.OOOOOOYOOOOBBB','..OOOOOOOOOOOBB','....OOOOOOOO..B','......OOOO.....']},
+ {name:'Daisy patch',slots:4,bg:'#bfe3ff',pal:{P:'#ff7eb6',Y:'#ffd23f',O:'#ff8c1a',G:'#2e7d32',L:'#7cc576'},rows:[
+  '....PPP.PPP....','...PPPPPPPPP...','...PPPYYYPPP...','....PYYYYYP....','...PPYYOYYPP...','...PPPYYYPPP...','....PPPPPPP....','.......G.......','...LL..G..LL...','....LLLG.LLL...','......LGL......','.......G.......']},
+ {name:'Party cupcake',slots:4,bg:'#a8e6cf',pal:{R:'#e5383b',P:'#ff9ecb',W:'#fff4e6',Y:'#ffd23f',B:'#2f80ed'},rows:[
+  '......R......','....PPPPP....','..PPPPWPPPP..','.PPWPPPPPPPP.','.PPPPPPPWPPP.','PPPPPPPPPPPPP','.YBYBYBYBYBY.','.YBYBYBYBYBY.','..YBYBYBYBY..','..YBYBYBYBY..','...YBYBYBY...']},
+ {name:'Triple scoop',slots:4,bg:'#bfe3ff',pal:{R:'#e5383b',P:'#ff9ecb',W:'#fff4e6',C:'#6b3e26',M:'#7be0b5',T:'#e0a458',t:'#b97a3a'},rows:[
+  '.....RR......','....PPPPP....','...PPWPPPP...','..PPPPPPPPP..','..CCCCCCCCC..','.CCCWCCCCCCC.','.MMMMMMMMMMM.','..MMMMMWMMM..','..TTTTTTTTT..','...TtTtTtTt..','...TTTTTTT...','....tTtTtT...','....TTTTT....','.....TtT.....','......T......']}
+];
+const BRIGHT=['#e5383b','#ff8c1a','#ffd23f','#3fa34d','#2f80ed','#9b5de5','#ff7eb6','#6b3e26','#7be0b5','#2b2d42'];
+const PAT_NAMES=['Patchwork','Ripples','Pinwheel','Bubbles','Sprinkles'];
+const TOTAL=120;
+const targetFor=n=>n<2?0:Math.min(.75,.12+(n-2)*.03);
+const tagFor=t=>t<.1?'Easy':t<.35?'Tricky':t<.6?'Hard':'Very hard';
+
+function parseArt(a){
+  const pad=a.bg?1:0,h=a.rows.length+2*pad,w=Math.max(...a.rows.map(r=>r.length))+2*pad;
+  const pal=[],idx={},g=new Int16Array(w*h).fill(-1);
+  a.rows.forEach((r,y)=>{for(let x=0;x<r.length;x++){const ch=r[x];if(!a.pal[ch])continue;if(!(ch in idx)){idx[ch]=pal.length;pal.push(a.pal[ch])}g[(y+pad)*w+x+pad]=idx[ch]}});
+  if(a.bg){const b=pal.length;pal.push(a.bg);for(let i=0;i<g.length;i++)if(g[i]<0)g[i]=b}
+  return {name:a.name,w,h,g,pal,slots:a.slots||5};
+}
+function genLevel(n){
+  const k=n-ARTS.length,r=rngOf(n*7919+13);
+  const size=Math.min(30,15+Math.floor(k*.6)),nc=Math.min(7,4+Math.floor(k/6));
+  const pal=BRIGHT.slice().sort(()=>r()-.5).slice(0,nc);
+  const w=size,h=size,cx=(w-1)/2,cy=(h-1)/2,R=size/2,N=w*h;
+  const shape=k>6&&r()<.4?4:Math.floor(r()*4),pat=k<5?k%5:Math.floor(r()*5),ph=r()*6,tw=r()*2-1;
+  const ins=new Uint8Array(N);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const dx=(x-cx)/R,dy=(y-cy)/R,d=Math.hypot(dx,dy),a=Math.atan2(dy,dx);
+    ins[y*w+x]=shape===4?1:shape===0?d<=1.02:shape===1?dx**4+dy**4<=1:shape===2?Math.abs(dx)+Math.abs(dy)<=1.2:d<=.86+.16*Math.sin(5*a+ph)}
+  // depth = steps in from the outside; colours are stacked in layers so inner ones start buried
+  const dep=new Int16Array(N).fill(-1),q=[];
+  for(let i=0;i<N;i++){const x=i%w,y=(i-x)/w;if(!ins[i])continue;if(x===0||y===0||x===w-1||y===h-1||!ins[i-1]||!ins[i+1]||!ins[i-w]||!ins[i+w]){dep[i]=1;q.push(i)}}
+  for(let qi=0;qi<q.length;qi++){const i=q[qi],x=i%w;for(const j of[x>0?i-1:-1,x<w-1?i+1:-1,i-w,i+w])if(j>=0&&j<N&&ins[j]&&dep[j]<0){dep[j]=dep[i]+1;q.push(j)}}
+  const D=Math.max(...dep),nl=Math.max(2,Math.min(4,Math.round(D/2.6)));
+  const layers=[];let ci=0;for(let l=0;l<nl;l++){const m=l===nl-1&&nc>2*nl?Math.min(3,nc-2*l):2;const set=[];for(let t=0;t<m;t++)set.push((ci++)%nc);layers.push(set)}
+  for(let c=ci;c<nc;c++)layers[Math.floor(r()*nl)].push(c);
+  const seeds=Array.from({length:10},()=>({x:r()*w,y:r()*h,v:r()})),sec=3+Math.floor(r()*4);
+  const g=new Int16Array(N).fill(-1);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;if(!ins[i])continue;
+    const dx=(x-cx)/R,dy=(y-cy)/R,d=Math.hypot(dx,dy),a=Math.atan2(dy,dx);
+    const wob=Math.sin(x*.7+ph)*Math.cos(y*.6-ph)*1.3;
+    const li=Math.max(0,Math.min(nl-1,Math.floor((dep[i]-1+wob)/D*nl)));
+    let v;
+    if(pat===0||pat===4){let best=1e9;for(const s of seeds){const qq=(s.x-x)**2+(s.y-y)**2;if(qq<best){best=qq;v=s.v}}}
+    else if(pat===1)v=(Math.sin(a*sec+ph)+1)/2;
+    else if(pat===2)v=((a+Math.PI)/(2*Math.PI)*sec+d*tw*2+10)%1;
+    else{let best=1e9;for(const s of seeds){const qq=Math.hypot(s.x-x,s.y-y);if(qq<best)best=qq}v=(best/1.6)%1}
+    const set=layers[li];g[i]=set[Math.min(set.length-1,Math.floor(v*set.length))];
+  }
+  if(pat===4){for(let m=0;m<size*1.2;m++){const px=r()*w,py=r()*h,rad=.7+r()*1.1;
+    for(let y=Math.floor(py-rad);y<=py+rad;y++)for(let x=Math.floor(px-rad);x<=px+rad;x++){if(x<0||y<0||x>=w||y>=h)continue;const i=y*w+x;
+      if(g[i]>=0&&Math.hypot(x-px,y-py)<=rad){const li=Math.min(nl-1,Math.floor((dep[i]-1)/D*nl)+1),set=layers[li];g[i]=set[Math.floor(r()*set.length)]}}}}
+  return {name:PAT_NAMES[pat]+' '+(n+1),w,h,g,pal,slots:k<2?4:(n%4===0?4:3)};
+}
+const mainLevel=n=>n<ARTS.length?parseArt(ARTS[n]):genLevel(n);
+
+/* ---------- board rules: a pixel is reachable when it touches the edge or eaten-out space joined to the edge ---------- */
+function mkBoard(L){
+  const {w,h}=L,g=L.g.slice(),cx=(w-1)/2,lists=L.pal.map(()=>[]);
+  for(let i=0;i<g.length;i++)if(g[i]>=0)lists[g[i]].push(i);
+  const B={w,h,g,out:new Uint8Array(w*h),lists,ptr:L.pal.map(()=>0),left:lists.reduce((s,l)=>s+l.length,0)};
+  const st=[];for(let i=0;i<g.length;i++){const x=i%w,y=(i-x)/w;if(g[i]<0&&(x===0||y===0||x===w-1||y===h-1)){B.out[i]=1;st.push(i)}}
+  flood(B,st);
+  // ants nibble from the outside in: shallowest pixels first, then lowest on the board
+  const dep=new Int16Array(w*h).fill(-1),q=[];
+  for(let i=0;i<g.length;i++){const x=i%w,y=(i-x)/w;if(B.out[i]){dep[i]=0;q.push(i)}else if(x===0||y===0||x===w-1||y===h-1){dep[i]=1;q.push(i)}}
+  for(let k=0;k<q.length;k++){const i=q[k],x=i%w;for(const j of[x>0?i-1:-1,x<w-1?i+1:-1,i-w,i+w])if(j>=0&&j<g.length&&dep[j]<0){dep[j]=dep[i]+1;q.push(j)}}
+  const sc=i=>{const x=i%w;return -dep[i]*100000+((i-x)/w)*100-Math.abs(x-cx)};
+  lists.forEach(l=>l.sort((a,b)=>sc(b)-sc(a)));
+  return B;
+}
+function flood(B,st){const{g,out,w}=B,n=g.length;while(st.length){const i=st.pop(),x=i%w;
+  if(x>0&&!out[i-1]&&g[i-1]<0){out[i-1]=1;st.push(i-1)}
+  if(x<w-1&&!out[i+1]&&g[i+1]<0){out[i+1]=1;st.push(i+1)}
+  if(i>=w&&!out[i-w]&&g[i-w]<0){out[i-w]=1;st.push(i-w)}
+  if(i+w<n&&!out[i+w]&&g[i+w]<0){out[i+w]=1;st.push(i+w)}}}
+function isExp(B,i){const{w,h,out}=B,x=i%w,y=(i-x)/w;return x===0||y===0||x===w-1||y===h-1||out[i-1]||out[i+1]||out[i-w]||out[i+w]}
+function eatCell(B,i){B.g[i]=-1;B.out[i]=1;B.left--;flood(B,[i])}
+function pick(B,c,res){const l=B.lists[c];let p=B.ptr[c];while(p<l.length&&B.g[l[p]]!==c)p++;B.ptr[c]=p;
+  for(let k=p;k<l.length;k++){const i=l[k];if(B.g[i]!==c||(res&&res[i]))continue;if(isExp(B,i))return i}return -1}
+function expCount(B,c){const l=B.lists[c];let n=0;for(let k=B.ptr[c];k<l.length;k++){const i=l[k];if(B.g[i]===c&&isExp(B,i))n++}return n}
+
+/* ---------- level builder ----------
+   1. Eat the board one cup at a time to get an order that always works.
+   2. Pull cups forward and merge same-colour cups, keeping only changes that a player with this many cup spaces can still win.
+   3. Deal into tray columns, then test with a slightly careless player until it loses about as often as the level's target. */
+function chunks(L,r){
+  const B=mkBoard(L),nc=L.pal.length,base=Math.max(5,Math.min(20,Math.round(B.left/22))),cap=Math.max(20,Math.round(base*2.2));
+  const left=B.lists.map(l=>l.length),seq=[];
+  while(B.left>0){
+    const ex=[];for(let c=0;c<nc;c++)ex.push(left[c]?expCount(B,c):0);
+    const last=seq[seq.length-1];
+    if(last&&ex.some((v,c)=>v>0&&c!==last.c))ex[last.c]=0;
+    const sum=ex.reduce((a,b)=>a+b,0);if(!sum)break;
+    let p=r()*sum,c=0;while(p>=ex[c]){p-=ex[c];c++}
+    let size=Math.round(base*(.6+r()*.9));if(left[c]-size<base*.5)size=left[c];
+    let n=0;while(n<size){const t=pick(B,c);if(t<0)break;eatCell(B,t);n++}
+    left[c]-=n;
+    if(last&&last.c===c&&last.n+n<=cap)last.n+=n;else seq.push({c,n});
+  }
+  return {seq,base,cap};
+}
+function sim(L,S,next){
+  const B=mkBoard(L);let slots=[];
+  for(let guard=0;guard<200000;guard++){
+    while(slots.length<S){const cup=next(B,slots,false);if(!cup)break;slots.push({c:cup.c,left:cup.n})}
+    let prog=false;
+    for(const s of slots){const t=pick(B,s.c);if(t>=0){eatCell(B,t);s.left--;prog=true}}
+    slots=slots.filter(s=>s.left>0);
+    if(!B.left)return true;
+    if(!prog){if(slots.length>=S)return false;const cup=next(B,slots,true);if(!cup)return false;slots.push({c:cup.c,left:cup.n})}
+  }
+  return false;
+}
+const planned=seq=>{let k=0;return()=>k<seq.length?seq[k++]:null};
+function greedy(cols,r,noise){
+  const ptr=cols.map(()=>0);let waitAt=-1;
+  return(B,slots,force)=>{
+    if(!force&&waitAt>=0&&waitAt-B.left<3)return null;
+    const fr=[];cols.forEach((col,j)=>{if(ptr[j]<col.length)fr.push(j)});if(!fr.length)return null;
+    const sc=fr.map(j=>Math.min(expCount(B,cols[j][ptr[j]].c),cols[j][ptr[j]].n));
+    let ch=-1;const good=fr.filter((j,k)=>sc[k]>0);
+    if(good.length){if(r()<noise)ch=good[Math.floor(r()*good.length)];else{let bv=-1;fr.forEach((j,k)=>{const v=sc[k]+r()*.5;if(sc[k]>0&&v>bv){bv=v;ch=j}})}}
+    else if(force||!slots.some(s=>pick(B,s.c)>=0))ch=fr[Math.floor(r()*fr.length)];
+    if(ch<0){waitAt=B.left;return null}
+    waitAt=-1;return cols[ch][ptr[ch]++];
+  };
+}
+function mutate(seq,r,maxCap){
+  const s=seq.map(x=>({c:x.c,n:x.n})),L=s.length;if(L<3)return null;
+  if(r()<.55){const i=1+Math.floor(r()*(L-1)),j=Math.max(0,i-1-Math.floor(r()*8));const[x]=s.splice(i,1);s.splice(j,0,x)}
+  else{const i=Math.floor(r()*(L-1));let j=-1;for(let k=i+1;k<Math.min(L,i+9);k++)if(s[k].c===s[i].c){j=k;break}
+    if(j<0||s[i].n+s[j].n>maxCap)return null;s[i].n+=s[j].n;s.splice(j,1)}
+  for(let k=s.length-1;k>0;k--)if(s[k].c===s[k-1].c&&s[k-1].n+s[k].n<=maxCap){s[k-1].n+=s[k].n;s.splice(k,1)}
+  return s;
+}
+function buildCups(L,seed,target){
+  const r=rngOf(seed),S=L.slots,big=L.w*L.h>1100,RUNS=big?5:8,ROUNDS=big?24:60;
+  let{seq,cap}=chunks(L,r);
+  const nCols=seq.length<10||target>.3?3:4,maxCap=cap;
+  const deal=s=>{const cols=Array.from({length:nCols},()=>[]);for(const x of s){const m=Math.min(...cols.map(c=>c.length));const o=cols.map((_,i)=>i).filter(i=>cols[i].length<=m+1);cols[o[Math.floor(r()*o.length)]].push({c:x.c,n:x.n})}return cols};
+  const failRate=cols=>{let f=0;for(let k=0;k<RUNS;k++)if(!sim(L,S,greedy(cols,r,.3)))f++;return f/RUNS};
+  let best=deal(seq);if(target<=0)return best;
+  let bf=failRate(best);const steps=Math.max(2,Math.round(seq.length*.2)),gap=f=>f<target?target-f:(f-target)*1.6;
+  for(let round=0;round<ROUNDS&&gap(bf)>.08;round++){
+    if(bf<target)for(let k=0;k<steps;k++){const cand=mutate(seq,r,maxCap);if(cand&&sim(L,S,planned(cand)))seq=cand}
+    for(let d=0;d<3;d++){const cols=deal(seq),f=failRate(cols);if(gap(f)<gap(bf)){best=cols;bf=f}}
+  }
+  best.fail=bf;return best;
+}
+
+/* ---------- colour helpers ---------- */
+const hexRgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const mix=(h,t,a)=>{const p=hexRgb(h),q=hexRgb(t);return'rgb('+p.map((v,i)=>Math.round(v+(q[i]-v)*a)).join(',')+')'};
+const lum=h=>{const[r,g,b]=hexRgb(h);return(.299*r+.587*g+.114*b)/255};
+const toHex=c=>'#'+c.map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('');
+const lin=v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4;
+function lab(r,g,b){r=lin(r);g=lin(g);b=lin(b);const f=t=>t>.008856?Math.cbrt(t):7.787*t+16/116;
+  const x=f((r*.4124+g*.3576+b*.1805)/.95047),y=f(r*.2126+g*.7152+b*.0722),z=f((r*.0193+g*.1192+b*.9505)/1.08883);return[116*y-16,500*(x-y),200*(y-z)]}
+const d2=(a,b)=>(a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2;
+
+/* ---------- saved progress (this device only) ---------- */
+const KEY='picnic-ants-v1';
+let prog={best:0,done:{},custom:[]};
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s)prog=Object.assign(prog,s)}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(prog))}catch(e){}};
+const encG=g=>Array.from(g,v=>v<0?'.':String.fromCharCode(97+v)).join('');
+const decG=s=>Int16Array.from(s,ch=>ch==='.'?-1:ch.charCodeAt(0)-97);
+
+/* ---------- game state ---------- */
+const cv=$('#cv'),ctx=cv.getContext('2d'),stage=$('#stage'),CUPS=new Map();
+let G=null,Lay=null,cur={kind:'main',n:0},particles=[];
+
+function start(L,key,c,target,cols){
+  cur=c;
+  if(!cols){cols=CUPS.get(key);if(!cols){cols=buildCups(L,hash(key),target);CUPS.set(key,cols)}}
+  const B=mkBoard(L);
+  G={L,B,w:L.w,h:L.h,res:new Uint8Array(L.w*L.h),total:B.left,
+     cols:cols.map(col=>col.map(s=>({c:s.c,cap:s.n}))),slots:new Array(L.slots).fill(null),ants:[],state:'play',shake:0,tapped:0,
+     light:L.pal.map(p=>mix(p,'#ffffff',.45)),dark:L.pal.map(p=>mix(p,'#000000',.22)),edge:L.pal.map(p=>mix(p,'#1c1410',lum(p)>.6?.55:.45))};
+  particles=[];
+  $('#lvlName').textContent=(c.kind==='main'?'Level '+(c.n+1)+' · ':'')+L.name;
+  $('#tag').textContent=tagFor(cols.fail??target);
+  $('#hint').textContent=c.kind==='main'&&c.n===0?'Tap a cup. Its ants grab every pixel of that color they can reach.':L.slots+" cup spaces. Buried colors can't be reached yet.";
+  document.querySelectorAll('.ov').forEach(o=>o.hidden=true);
+  layout();
+}
+function startMain(n){start(mainLevel(n),'main'+n,{kind:'main',n},targetFor(n))}
+function startCustom(i){const d=prog.custom[i];if(!d)return;const cols=d.cols&&Object.assign(d.cols.map(c=>c.slice()),{fail:d.fail});start({name:d.name,w:d.w,h:d.h,g:decG(d.g),pal:d.pal,slots:d.slots},'c'+d.id,{kind:'custom',i},d.diff??.4,cols)}
+const restart=()=>cur.kind==='main'?startMain(cur.n):startCustom(cur.i);
+
+function layout(){
+  const W=stage.clientWidth,H=stage.clientHeight,dpr=Math.min(2,window.devicePixelRatio||1);
+  cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+  if(!G)return;
+  const S=G.slots.length,C=G.cols.length;
+  const cs=Math.min(62,(W-8)/(S*1.18));
+  const colW=Math.min((W-8)/C,cs*1.7),tc=Math.min(cs,colW*.72);
+  const slotH=cs*1.3,trayH=tc*1.05+tc*.46*2+18;
+  const boardH=Math.max(60,H-slotH-trayH-14);
+  const cell=Math.max(3,Math.min((W-20)/G.w,(boardH-16)/G.h));
+  const bw=cell*G.w,bh=cell*G.h;
+  Lay={W,H,cs,tc,cell,bx:(W-bw)/2,by:Math.max(8,(boardH-bh)/2),bw,bh,
+       slotY:boardH+slotH/2+2,slotX:i=>W/2+(i-(S-1)/2)*cs*1.16,
+       trayTop:H-trayH,frontY:H-trayH+tc*.55+8,colX:j=>W/2+(j-(C-1)/2)*colW,colW};
+  for(const[i,cup]of G.slots.entries())if(cup){cup.tx=Lay.slotX(i);cup.ty=Lay.slotY}
+}
+new ResizeObserver(layout).observe(stage);
+
+/* ---------- input ---------- */
+cv.addEventListener('pointerdown',e=>{
+  if(!G||G.state!=='play')return;
+  const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+  if(y<Lay.trayTop-4)return;
+  const j=Math.max(0,Math.min(G.cols.length-1,Math.round((x-Lay.colX(0))/Lay.colW)));
+  if(Math.abs(x-Lay.colX(j))>Lay.colW/2)return;
+  tapCol(j);
+});
+function tapCol(j){
+  const col=G.cols[j];if(!col||!col.length||G.state!=='play')return;
+  const k=G.slots.indexOf(null);
+  if(k<0){G.shake=.35;return}
+  const s=col.shift();
+  G.slots[k]={c:s.c,cap:s.cap,sent:0,got:0,x:Lay.colX(j),y:Lay.frontY,tx:Lay.slotX(k),ty:Lay.slotY,cool:0};
+  G.tapped++;
+  if(cur.kind==='main'&&cur.n===0&&G.tapped===1)$('#hint').textContent='Each cup holds a set number of ants. When they all come home, the space frees up.';
+}
+
+/* ---------- simulation ---------- */
+/* Ants walk on open ground only: the cloth around the board plus cleared squares joined to it.
+   Breadth-first search from where the cup's ants step onto the cloth to a square beside the target. */
+function antPath(t,cup){
+  const L=Lay,{w,h}=G,W2=w+2,H2=h+2,g=G.B.g,out=G.B.out;
+  const tx=t%w+1,ty=Math.floor(t/w)+1;
+  const walk=(x,y)=>x===0||y===0||x===W2-1||y===H2-1||(g[(y-1)*w+x-1]<0&&out[(y-1)*w+x-1]);
+  const ex=Math.max(0,Math.min(W2-1,Math.round((cup.x-L.bx)/L.cell-.5)+1)),start=(H2-1)*W2+ex;
+  const prev=new Int32Array(W2*H2).fill(-2);prev[start]=-1;const q=[start];let end=-1;
+  for(let k=0;k<q.length&&end<0;k++){const v=q[k],x=v%W2,y=(v-x)/W2;
+    if(Math.abs(x-tx)+Math.abs(y-ty)===1){end=v;break}
+    for(const[nx,ny]of[[x-1,y],[x+1,y],[x,y-1],[x,y+1]]){if(nx<0||ny<0||nx>=W2||ny>=H2)continue;const j=ny*W2+nx;if(prev[j]!==-2||!walk(nx,ny))continue;prev[j]=v;q.push(j)}}
+  const c2p=v=>{const x=v%W2,y=(v-x)/W2;return[L.bx+(x-.5)*L.cell,L.by+(y-.5)*L.cell]};
+  const tgt=[L.bx+(tx-.5)*L.cell,L.by+(ty-.5)*L.cell],home=[cup.x,cup.y-L.cs*.35];
+  if(end<0)return[home,tgt];
+  const cells=[];for(let v=end;v>=0;v=prev[v])cells.push(v);cells.reverse();
+  // keep only the corners so ants walk in straight runs, with a little personal wobble
+  const j=L.cell*.22,jx=(Math.random()-.5)*j,jy=(Math.random()-.5)*j,pts=[home];
+  cells.forEach((v,k)=>{const n=cells[k+1],p=cells[k-1];if(k>0&&n!==undefined&&v-p===n-v)return;const[x,y]=c2p(v);pts.push([x+jx,y+jy])});
+  pts.push(tgt);return pts;
+}
+const pathLen=pts=>{let s=0;for(let k=1;k<pts.length;k++)s+=Math.hypot(pts[k][0]-pts[k-1][0],pts[k][1]-pts[k-1][1]);return s};
+function along(pts,d){for(let k=1;k<pts.length;k++){const[ax,ay]=pts[k-1],[bx,by]=pts[k],l=Math.hypot(bx-ax,by-ay);if(d<=l||k===pts.length-1){const f=l?Math.min(1,d/l):1;return[ax+(bx-ax)*f,ay+(by-ay)*f,Math.atan2(by-ay,bx-ax)]}d-=l}return[pts[0][0],pts[0][1],0]}
+function step(dt){
+  const L=Lay;if(!G||!L)return;
+  if(G.shake>0)G.shake-=dt;
+  const speed=Math.max(300,L.W*.95);
+  for(const cup of G.slots){
+    if(!cup)continue;
+    cup.x+=(cup.tx-cup.x)*Math.min(1,dt*14);cup.y+=(cup.ty-cup.y)*Math.min(1,dt*14);
+    if(Math.hypot(cup.tx-cup.x,cup.ty-cup.y)>3||G.state!=='play')continue;
+    cup.cool-=dt;
+    if(cup.cool<=0&&cup.sent<cup.cap&&cup.sent-cup.got<14){
+      const t=pick(G.B,cup.c,G.res);
+      if(t>=0){
+        G.res[t]=1;cup.sent++;cup.cool+=.055;
+        const pts=antPath(t,cup);
+        G.ants.push({cup,c:cup.c,i:t,pts,d:0,len:pathLen(pts),back:false,x:pts[0][0],y:pts[0][1],ang:-Math.PI/2,ph:Math.random()*6});
+      }
+    }
+    if(cup.cool<0)cup.cool=0;
+  }
+  for(const a of G.ants){
+    a.d+=speed*dt;a.ph+=dt*30;
+    if(a.d>=a.len){
+      if(!a.back){eatCell(G.B,a.i);G.res[a.i]=0;a.back=true;a.d=0;a.pts=a.pts.slice().reverse();a.len=pathLen(a.pts)}
+      else{a.dead=true;a.cup.got++}
+    }
+    if(!a.dead){const[nx,ny,ang]=along(a.pts,Math.min(a.d,a.len));a.ang=ang;a.x=nx;a.y=ny}
+  }
+  G.ants=G.ants.filter(a=>!a.dead);
+  G.slots.forEach((cup,i)=>{if(cup&&cup.got>=cup.cap){G.slots[i]=null;particles.push({x:cup.x,y:cup.y,t:0,col:G.L.pal[cup.c]})}});
+  particles.forEach(p=>p.t+=dt);particles=particles.filter(p=>p.t<.45);
+  $('#prog').style.width=(100*(1-G.B.left/G.total))+'%';
+  if(G.state!=='play')return;
+  if(G.B.left===0&&!G.ants.length){G.state='won';const g=G;setTimeout(()=>{if(G===g)won()},450);return}
+  if(!G.ants.length){
+    const act=G.slots.filter(Boolean);
+    const moving=act.some(c=>Math.hypot(c.tx-c.x,c.ty-c.y)>3);
+    const can=act.some(c=>c.sent<c.cap&&pick(G.B,c.c,G.res)>=0);
+    const free=G.slots.includes(null),tray=G.cols.some(c=>c.length);
+    if(!moving&&!can&&act.length&&(!free||!tray)){G.state='lost';const g=G;setTimeout(()=>{if(G===g)lost()},650)}
+  }
+}
+function won(){
+  if(cur.kind==='main'){prog.done[cur.n]=1;prog.best=Math.max(prog.best,cur.n+1);save()}
+  $('#endTitle').textContent='Picnic cleared';
+  $('#endText').textContent='Every crumb of '+G.L.name+' made it home.';
+  const next=cur.kind==='main'&&cur.n+1<TOTAL;
+  $('#endGo').textContent=next?'Next level':'Play again';
+  $('#endGo').onclick=()=>next?startMain(cur.n+1):restart();
+  $('#ovEnd').hidden=false;
+}
+function lost(){
+  $('#endTitle').textContent='The ants are stuck';
+  $('#endText').textContent='Every cup space is full and none of those ants can reach their color. Look at which colors are buried before you tap.';
+  $('#endGo').textContent='Try again';$('#endGo').onclick=restart;
+  $('#ovEnd').hidden=false;
+}
+
+/* ---------- drawing ---------- */
+function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y,w,h,r):ctx.rect(x,y,w,h)}
+function drawCup(x,y,s,c,txt,alpha){
+  const col=G.L.pal[c],tw=s*.86,bw=s*.6,hh=s*.8,top=y-hh/2,bot=y+hh/2;
+  ctx.globalAlpha=alpha;
+  ctx.fillStyle='rgba(0,0,0,.18)';ctx.beginPath();ctx.ellipse(x,bot+2,bw*.62,s*.08,0,0,7);ctx.fill();
+  ctx.beginPath();ctx.moveTo(x-tw/2,top);ctx.lineTo(x+tw/2,top);ctx.lineTo(x+bw/2,bot-3);ctx.quadraticCurveTo(x+bw/2,bot,x+bw/2-3,bot);ctx.lineTo(x-bw/2+3,bot);ctx.quadraticCurveTo(x-bw/2,bot,x-bw/2,bot-3);ctx.closePath();
+  ctx.fillStyle=col;ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle=G.dark[c];ctx.stroke();
+  ctx.save();ctx.clip();ctx.fillStyle='rgba(255,255,255,.28)';ctx.fillRect(x-tw/2,top,tw*.22,hh);ctx.fillStyle='rgba(255,255,255,.85)';ctx.fillRect(x-tw/2,bot-hh*.3,tw,hh*.09);ctx.restore();
+  ctx.fillStyle='#fffaf0';ctx.beginPath();ctx.ellipse(x,top,tw/2+1,s*.11,0,0,7);ctx.fill();ctx.strokeStyle=G.dark[c];ctx.stroke();
+  ctx.fillStyle=G.dark[c];ctx.beginPath();ctx.ellipse(x,top,tw/2-3,s*.065,0,0,7);ctx.fill();
+  if(txt!==''){const dark=lum(col)>.62;ctx.font='700 '+Math.round(s*.32)+'px Fredoka,system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.lineWidth=3;ctx.strokeStyle=dark?'rgba(255,255,255,.9)':'rgba(0,0,0,.45)';ctx.strokeText(txt,x,y+hh*.06);ctx.fillStyle=dark?'#22301a':'#fff';ctx.fillText(txt,x,y+hh*.06)}
+  ctx.globalAlpha=1;
+}
+function drawAnt(a){
+  const u=Math.max(2.2,Math.min(4.2,Lay.cell*.28));
+  ctx.save();ctx.translate(a.x,a.y);ctx.rotate(a.ang);
+  ctx.strokeStyle='#1d1d1d';ctx.lineWidth=1;
+  for(const k of[-1,0,1]){const w=Math.sin(a.ph+k*2)*u*.5;ctx.beginPath();ctx.moveTo(k*u*.6,0);ctx.lineTo(k*u*.6+w,-u*1.4);ctx.moveTo(k*u*.6,0);ctx.lineTo(k*u*.6-w,u*1.4);ctx.stroke()}
+  ctx.fillStyle=G.L.pal[a.c];
+  for(const[px,r]of[[-u*1.3,u*.85],[0,u*.55],[u*1.1,u*.6]]){ctx.beginPath();ctx.arc(px,0,r,0,7);ctx.fill();ctx.stroke()}
+  if(a.back){const q=Math.max(3,Lay.cell*.55);ctx.fillStyle=G.L.pal[a.c];ctx.fillRect(u*1.6,-q/2,q,q);ctx.strokeRect(u*1.6,-q/2,q,q)}
+  ctx.restore();
+}
+function draw(){
+  const L=Lay;if(!L)return;ctx.clearRect(0,0,L.W,L.H);if(!G)return;
+  const{cell,bx,by,bw,bh}=L,p=Math.max(8,cell*.6),g=G.B.g;
+  ctx.save();rr(bx-p,by-p,bw+2*p,bh+2*p,14);ctx.fillStyle='#fff6e5';ctx.fill();ctx.clip();
+  const q=Math.max(10,Math.min(22,cell*1.5));ctx.fillStyle='rgba(217,58,58,.16)';
+  for(let x=bx-p;x<bx+bw+p;x+=q*2)ctx.fillRect(x,by-p,q,bh+2*p);
+  for(let y=by-p;y<by+bh+p;y+=q*2)ctx.fillRect(bx-p,y,bw+2*p,q);
+  ctx.restore();
+  // a tan board under the picture so light colours stand out from the cloth; cleared squares show as empty slots
+  ctx.fillStyle='#c9b28a';rr(bx-2,by-2,bw+4,bh+4,6);ctx.fill();
+  const gap=cell>=8?1:.5,rad=cell>=12?cell*.2:cell>=7?1.5:0,s2=cell-2*gap;
+  for(let i=0;i<g.length;i++){const x=bx+(i%G.w)*cell,y=by+Math.floor(i/G.w)*cell,c=g[i];
+    if(c<0){if(cell>=7){ctx.fillStyle='#b89d72';rr(x+gap+1,y+gap+1,s2-2,s2-2,rad);ctx.fill()}continue}
+    rr(x+gap,y+gap,s2,s2,rad);ctx.fillStyle=G.L.pal[c];ctx.fill();
+    if(cell>=7){
+      ctx.fillStyle=G.light[c];ctx.fillRect(x+gap+s2*.18,y+gap+s2*.12,s2*.42,Math.max(1,s2*.13));
+      ctx.fillStyle=G.dark[c];ctx.fillRect(x+gap+s2*.12,y+gap+s2*.8,s2*.76,Math.max(1,s2*.1));
+    }
+    ctx.lineWidth=cell>=10?1.4:1;ctx.strokeStyle=G.edge[c];rr(x+gap+.5,y+gap+.5,s2-1,s2-1,rad);ctx.stroke();
+    if(G.res[i]){ctx.fillStyle='rgba(255,255,255,.4)';ctx.fillRect(x,y,cell,cell)}
+  }
+  const sh=G.shake>0?Math.sin(G.shake*60)*5:0;
+  G.slots.forEach((cup,i)=>{const x=L.slotX(i)+sh;ctx.fillStyle='rgba(255,255,255,.18)';ctx.strokeStyle=G.shake>0?'#ffd23f':'rgba(255,255,255,.55)';ctx.setLineDash([5,4]);ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(x,L.slotY+L.cs*.3,L.cs*.46,L.cs*.16,0,0,7);ctx.fill();ctx.stroke();ctx.setLineDash([])});
+  ctx.fillStyle='#c98b4a';rr(4,L.trayTop,L.W-8,L.H-L.trayTop-2,16);ctx.fill();
+  ctx.save();ctx.clip();ctx.strokeStyle='rgba(120,70,20,.35)';ctx.lineWidth=2;for(let y=L.trayTop+10;y<L.H;y+=10){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(L.W,y);ctx.stroke()}ctx.restore();
+  G.cols.forEach((col,j)=>{const x=L.colX(j);
+    for(let k=Math.min(2,col.length-1);k>=0;k--){const s=col[k];drawCup(x,L.frontY+k*L.tc*.46,L.tc*(1-k*.1),s.c,k===0?String(s.cap):'',k===0?1:.9-k*.2)}
+    if(col.length>3){ctx.font='600 13px Fredoka,system-ui,sans-serif';ctx.fillStyle='#fff';ctx.textAlign='center';ctx.fillText('+'+(col.length-3),x+L.tc*.55,L.frontY-L.tc*.45)}
+    if(!col.length){ctx.strokeStyle='rgba(255,255,255,.35)';ctx.setLineDash([4,4]);ctx.beginPath();ctx.ellipse(x,L.frontY+L.tc*.3,L.tc*.4,L.tc*.13,0,0,7);ctx.stroke();ctx.setLineDash([])}
+  });
+  for(const cup of G.slots)if(cup)drawCup(cup.x+sh,cup.y,L.cs,cup.c,String(cup.cap-cup.got),1);
+  for(const a of G.ants)drawAnt(a);
+  for(const p of particles){ctx.strokeStyle=p.col;ctx.lineWidth=3*(1-p.t/.45);ctx.beginPath();ctx.arc(p.x,p.y,L.cs*(.3+p.t*1.4),0,7);ctx.stroke()}
+}
+let last=performance.now();
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;step(dt);draw();requestAnimationFrame(loop)}
+
+/* ---------- menus ---------- */
+function openLevels(){
+  const done=prog.done||{};
+  $('#lvGrid').innerHTML=Array.from({length:TOTAL},(_,n)=>'<button data-n="'+n+'" class="'+(done[n]?'done':'')+'"'+(n>prog.best?' disabled':'')+'>'+(n+1)+'</button>').join('');
+  const m=$('#mine');m.innerHTML='';
+  $('#mineHead').hidden=!prog.custom.length;
+  prog.custom.forEach((d,i)=>{const row=document.createElement('div');const b=document.createElement('button');b.className='play';b.textContent=d.name;b.onclick=()=>startCustom(i);
+    const del=document.createElement('button');del.className='del';del.textContent='Delete';
+    del.onclick=()=>{if(del.dataset.arm){prog.custom.splice(i,1);save();openLevels()}else{del.dataset.arm=1;del.textContent='Sure?'}};
+    row.append(b,del);m.append(row)});
+  $('#ovLevels').hidden=false;
+}
+$('#lvGrid').addEventListener('click',e=>{const b=e.target.closest('button[data-n]');if(b&&!b.disabled)startMain(+b.dataset.n)});
+$('#bLevels').onclick=openLevels;$('#endLevels').onclick=openLevels;
+$('#bRetry').onclick=restart;
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('.ov').hidden=true);
+
+/* ---------- photo to pixel art ----------
+   Box-average down to the grid (keeps the photo's shape), boost colour, cluster in Lab so colours
+   match what eyes see, merge near-duplicates, cut the background from the edges, add an outline. */
+let mkImg=null,mkLevel=null,mkDiff=.4;
+$('#bPhoto').onclick=()=>{$('#ovPhoto').hidden=false};
+$('#mkFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const url=URL.createObjectURL(f),img=new Image();
+  img.onload=()=>{mkImg=img;$('#mkOrig').src=url;if(!$('#mkName').value)$('#mkName').value=f.name.replace(/\.[^.]+$/,'').slice(0,40);makeLevel()};img.src=url};
+['mkSize','mkCols','mkSlots'].forEach(id=>$('#'+id).oninput=()=>{$('#'+id+'V').textContent=$('#'+id).value;makeLevel()});
+['mkBg','mkLine','mkPop'].forEach(id=>$('#'+id).onchange=makeLevel);
+$('#mkDiff').onclick=e=>{const b=e.target.closest('button');if(!b)return;mkDiff=+b.dataset.d;$('#mkDiff').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))};
+
+function pixelate(img,N,K,o){
+  const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
+  const w=iw>=ih?N:Math.max(10,Math.round(N*iw/ih)),h=iw>=ih?Math.max(10,Math.round(N*ih/iw)):N;
+  const F=6;let src=img,sw=iw,sh=ih;
+  while(sw>w*F*2){const t=document.createElement('canvas');t.width=Math.ceil(sw/2);t.height=Math.ceil(sh/2);const tc=t.getContext('2d');tc.imageSmoothingQuality='high';tc.drawImage(src,0,0,t.width,t.height);src=t;sw=t.width;sh=t.height}
+  const big=document.createElement('canvas');big.width=w*F;big.height=h*F;const bc=big.getContext('2d');bc.imageSmoothingQuality='high';bc.drawImage(src,0,0,sw,sh,0,0,big.width,big.height);
+  const d=bc.getImageData(0,0,big.width,big.height).data,n=w*h,rgb=[],solid=new Uint8Array(n);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){let r=0,g=0,b=0,a=0;
+    for(let yy=0;yy<F;yy++)for(let xx=0;xx<F;xx++){const k=((y*F+yy)*big.width+x*F+xx)*4,al=d[k+3];r+=d[k]*al;g+=d[k+1]*al;b+=d[k+2]*al;a+=al}
+    const i=y*w+x;solid[i]=a/(F*F)>128?1:0;let c=a?[r/a,g/a,b/a]:[255,255,255];
+    if(o.pop){const m=.299*c[0]+.587*c[1]+.114*c[2];c=c.map(v=>((m+(v-m)*1.35)-128)*1.08+128).map(v=>Math.max(0,Math.min(255,v)))}
+    rgb.push(c)}
+  const pts=rgb.map(c=>lab(...c));
+  if(o.bg){
+    // flood in from the edges through gentle colour changes; a sharp edge (the subject's outline) stops it
+    const bd=[];for(let i=0;i<n;i++){const x=i%w,y=(i-x)/w;if(solid[i]&&(x===0||y===0||x===w-1||y===h-1))bd.push(i)}
+    const seeds=bd.filter(i=>bd.filter(j=>d2(pts[i],pts[j])<15*15).length>=bd.length*.12);
+    const kill=new Uint8Array(n),org=new Int32Array(n),st=[];
+    for(const i of seeds){kill[i]=1;org[i]=i;st.push(i)}
+    while(st.length){const i=st.pop(),x=i%w;for(const j of[x>0?i-1:-1,x<w-1?i+1:-1,i-w,i+w]){if(j<0||j>=n||kill[j]||!solid[j])continue;
+      if(d2(pts[i],pts[j])<10*10&&d2(pts[org[i]],pts[j])<38*38){kill[j]=1;org[j]=org[i];st.push(j)}}}
+    let k=0;for(let i=0;i<n;i++)if(kill[i])k++;
+    if(k<n*.85&&k>0){for(let i=0;i<n;i++)if(kill[i])solid[i]=0;
+      // keep the subject: shave thin bridges, keep the big pieces, then grow back one pixel
+      const nb4=v=>{const x=v%w;return[x>0?v-1:-1,x<w-1?v+1:-1,v-w,v+w]};
+      const core=new Uint8Array(n);for(let i=0;i<n;i++)if(solid[i]&&nb4(i).every(j=>j>=0&&j<n&&solid[j]))core[i]=1;
+      const comp=new Int32Array(n).fill(-1),sizes=[];
+      for(let i=0;i<n;i++){if(!core[i]||comp[i]>=0)continue;const id=sizes.length,q=[i];comp[i]=id;
+        for(let a=0;a<q.length;a++)for(const j of nb4(q[a]))if(j>=0&&j<n&&core[j]&&comp[j]<0){comp[j]=id;q.push(j)}
+        sizes.push(q.length)}
+      if(sizes.length){const big=Math.max(...sizes),keep=new Uint8Array(n);
+        for(let i=0;i<n;i++)if(core[i]&&sizes[comp[i]]>=big*.25){keep[i]=1;for(const j of nb4(i))if(j>=0&&j<n&&solid[j])keep[j]=1}
+        for(let i=0;i<n;i++)solid[i]=keep[i]}}
+  }
+  const idx=[];for(let i=0;i<n;i++)if(solid[i])idx.push(i);
+  if(idx.length<4)return null;
+  // k-means++ in Lab, best of 3 seeded starts
+  let bestC=null,bestA=null,bestE=Infinity;
+  for(let run=0;run<3;run++){
+    const r=rngOf(97+run),cen=[pts[idx[Math.floor(r()*idx.length)]].slice()];
+    while(cen.length<Math.min(K,idx.length)){const ds=idx.map(i=>Math.min(...cen.map(c=>d2(c,pts[i]))));const tot=ds.reduce((a,b)=>a+b,0);let p=r()*tot,k=0;while(k<ds.length-1&&p>ds[k]){p-=ds[k];k++}cen.push(pts[idx[k]].slice())}
+    const as=new Int16Array(n).fill(-1);let err=0;
+    for(let it=0;it<14;it++){err=0;
+      for(const i of idx){let b=0,bd=Infinity;cen.forEach((c,k)=>{const q=d2(c,pts[i]);if(q<bd){bd=q;b=k}});as[i]=b;err+=bd}
+      const s=cen.map(()=>[0,0,0,0]);for(const i of idx){const t=s[as[i]];t[0]+=pts[i][0];t[1]+=pts[i][1];t[2]+=pts[i][2];t[3]++}
+      s.forEach((t,k)=>{if(t[3])cen[k]=[t[0]/t[3],t[1]/t[3],t[2]/t[3]]})}
+    if(err<bestE){bestE=err;bestC=cen;bestA=as}
+  }
+  const as=bestA,K2=bestC.length;
+  // merge clusters that look nearly identical (cups of near-identical colours are unfair)
+  const par=[...Array(K2).keys()],root=k=>par[k]===k?k:par[k]=root(par[k]);
+  for(let a=0;a<K2;a++)for(let b=a+1;b<K2;b++)if(d2(bestC[a],bestC[b])<11*11)par[root(b)]=root(a);
+  const g=new Int16Array(n).fill(-1);for(const i of idx)g[i]=root(as[i]);
+  // remove background: the colour that owns most of the border, flooded in from the edges
+  // tidy lone speckles
+  const nb=i=>{const x=i%w;return[x>0?i-1:-1,x<w-1?i+1:-1,i-w,i+w].filter(j=>j>=0&&j<n)};
+  const g2=g.slice();for(let i=0;i<n;i++){if(g[i]<0)continue;const ns=nb(i).map(j=>g[j]).filter(v=>v>=0);if(ns.includes(g[i])||ns.length<3)continue;const f={};ns.forEach(v=>f[v]=(f[v]||0)+1);const[m,c]=Object.entries(f).sort((a,b)=>b[1]-a[1])[0];if(c>=3)g2[i]=+m}
+  // palette from cluster colours (back to sRGB via member averages)
+  const sums={};for(let i=0;i<n;i++)if(g2[i]>=0){const s=sums[g2[i]]||(sums[g2[i]]=[0,0,0,0]);s[0]+=rgb[i][0];s[1]+=rgb[i][1];s[2]+=rgb[i][2];s[3]++}
+  const keys=Object.keys(sums).map(Number),pal=keys.map(k=>toHex(sums[k].slice(0,3).map(v=>v/sums[k][3]))),map={};keys.forEach((k,i)=>map[k]=i);
+  const out=new Int16Array(n).fill(-1);for(let i=0;i<n;i++)if(g2[i]>=0)out[i]=map[g2[i]];
+  // dark outline around the cut-out shape
+  if(o.bg&&o.line&&out.some(v=>v<0)){
+    let oi=pal.findIndex(p=>lum(p)<.16);if(oi<0){oi=pal.length;pal.push('#26233a')}
+    const edge=[];for(let i=0;i<n;i++){if(out[i]<0)continue;const x=i%w,y=(i-x)/w;if(x===0||y===0||x===w-1||y===h-1||nb(i).some(j=>out[j]<0))edge.push(i)}
+    edge.forEach(i=>out[i]=oi);
+    const used=[...new Set(out)].filter(v=>v>=0).sort((a,b)=>a-b),rm={};used.forEach((v,i)=>rm[v]=i);
+    for(let i=0;i<n;i++)if(out[i]>=0)out[i]=rm[out[i]];
+    return{w,h,g:out,pal:used.map(v=>pal[v])};
+  }
+  return{w,h,g:out,pal};
+}
+function makeLevel(){
+  if(!mkImg)return;
+  const p=pixelate(mkImg,+$('#mkSize').value,+$('#mkCols').value,{bg:$('#mkBg').checked,line:$('#mkLine').checked,pop:$('#mkPop').checked});
+  $('#mkLine').disabled=!$('#mkBg').checked;
+  if(!p){$('#mkMsg').textContent='Not enough picture to work with.';return}
+  mkLevel=Object.assign(p,{slots:+$('#mkSlots').value});
+  const pc=$('#mkPrev'),z=Math.floor(480/Math.max(p.w,p.h));pc.width=p.w*z;pc.height=p.h*z;const c2=pc.getContext('2d');
+  for(let i=0;i<p.g.length;i++)if(p.g[i]>=0){c2.fillStyle=p.pal[p.g[i]];c2.fillRect((i%p.w)*z,Math.floor(i/p.w)*z,z,z)}
+  $('#mkMsg').textContent=p.w+'×'+p.h+', '+p.pal.length+' colors';
+  $('#mkGo').disabled=false;
+}
+$('#mkGo').onclick=()=>{
+  if(!mkLevel)return;
+  $('#mkGo').disabled=true;$('#mkMsg').textContent='Setting the table…';
+  setTimeout(()=>{
+    const name=($('#mkName').value||'My picture').trim().slice(0,40),id=Date.now().toString(36);
+    const cols=buildCups({...mkLevel,name},hash('c'+id),mkDiff);
+    prog.custom.push({id,name,w:mkLevel.w,h:mkLevel.h,g:encG(mkLevel.g),pal:mkLevel.pal,slots:mkLevel.slots,diff:mkDiff,cols,fail:cols.fail});
+    save();$('#mkGo').disabled=false;startCustom(prog.custom.length-1);
+  },30);
+};
+
+window.__picnic={get G(){return G},mainLevel,buildCups,sim,greedy,planned,targetFor,TOTAL,tapCol,startMain,pick,expCount,pixelate};
+startMain(Math.min(prog.best,TOTAL-1));
+requestAnimationFrame(loop);
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
