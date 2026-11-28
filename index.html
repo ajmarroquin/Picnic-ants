@@ -242,28 +242,38 @@ const SPR=[
 ];
 const BGS=['#bfe3ff','#c8f2d4','#ffe1ec','#fff1b8','#e3d7ff','#ffd8b8','#d4f0f0','#f2e8d8'];
 const labHex=h=>lab(...hexRgb(h));
+const lt=(h,a)=>toHex(hexRgb(h).map(v=>v+(255-v)*a));
 function spriteLevel(n){
-  const k=n-ARTS.length,r=rngOf(n*7919+13),[name,fn]=SPR[k%SPR.length],pass=Math.floor(k/SPR.length);
-  const size=Math.min(30,16+Math.floor(k*14/110)),w=size,h=size,N=w*h,flip=r()<.5;
-  const keys=new Array(N).fill(null);
-  const f=(pred,key)=>{for(let y=0;y<h;y++)for(let x=0;x<w;x++){let u=(x+.5)/w;const v=(y+.5)/h;if(flip)u=1-u;if(pred(u,v))keys[y*w+x]=key}};
-  const cols=Object.assign({K},fn(f,r));
+  const k=n-ARTS.length,[name,fn]=SPR[k%SPR.length],pass=Math.floor(k/SPR.length),seed=n*7919+13,r=rngOf(seed+1);
+  const flip=r()<.5,size=Math.min(30,16+Math.floor(k*14/110));
+  // draw once at high resolution to find the picture's edges, then fit the board to them so there is little background
+  const run=(w,h,map)=>{const keys=new Array(w*h).fill(null),rr=rngOf(seed);
+    const f=(pred,key)=>{for(let y=0;y<h;y++)for(let x=0;x<w;x++){let[u,v]=map(x,y);if(flip)u=1-u;if(pred(u,v))keys[y*w+x]=key}};
+    return{keys,cols:fn(f,rr)}};
+  const P=64,pr=run(P,P,(x,y)=>[(x+.5)/P,(y+.5)/P]);let x0=P,y0=P,x1=-1,y1=-1;
+  pr.keys.forEach((q,i)=>{if(!q)return;const x=i%P,y=(i-x)/P;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)});
+  const bw=(x1-x0+1)/P,bh=(y1-y0+1)/P,inner=size-2,sc=inner/Math.max(bw,bh);
+  const iw=Math.max(6,Math.round(bw*sc)),ih=Math.max(6,Math.round(bh*sc)),w=iw+2,h=ih+2,N=w*h;
+  const ux=flip?1-(x1+1)/P:x0/P,uy=y0/P;
+  const{keys,cols:c0}=run(w,h,(x,y)=>[ux+(x-1+.5)/iw*bw,uy+(y-1+.5)/ih*bh]);
+  const cols=Object.assign({K},c0);
+  for(let x=0;x<w;x++){keys[x]=null;keys[(h-1)*w+x]=null}for(let y=0;y<h;y++){keys[y*w]=null;keys[y*w+w-1]=null}
   // dark outline round the subject, so its inside colours start buried
-  const edge=[];for(let i=0;i<N;i++){if(!keys[i]||keys[i]==='K')continue;const x=i%w,y=(i-x)/w;
-    if(x===0||y===0||x===w-1||y===h-1||!keys[i-1]||!keys[i+1]||!keys[i-w]||!keys[i+w])edge.push(i)}
+  const edge=[];for(let i=0;i<N;i++){if(!keys[i]||keys[i]==='K')continue;if(!keys[i-1]||!keys[i+1]||!keys[i-w]||!keys[i+w])edge.push(i)}
   edge.forEach(i=>keys[i]='K');
-  // background: the pastel furthest from the picture's colours, plus a second one for patterns later on
-  const used=[...new Set(keys.filter(Boolean))].map(q=>labHex(cols[q]));
+  // shading: a lighter top edge and a darker bottom-right edge on bigger areas, for more colour in the picture
+  const cnt={};keys.forEach(q=>{if(q)cnt[q]=(cnt[q]||0)+1});
+  const shade=keys.slice();
+  for(let i=0;i<N;i++){const q=keys[i];if(!q||q==='K'||cnt[q]<14)continue;
+    if(keys[i+w]!==q||keys[i+1]!==q){shade[i]=q+'~d';cols[q+'~d']=dk(cols[q],.26)}
+    else if(keys[i-w]!==q){shade[i]=q+'~l';cols[q+'~l']=lt(cols[q],.42)}}
+  // background: the pastel furthest from the picture's colours
+  const used=[...new Set(shade.filter(Boolean))].map(q=>labHex(cols[q]));
   const far=c=>Math.min(...used.map(u=>d2(u,labHex(c))));
-  const bgs=BGS.slice().sort((a,b)=>far(b)-far(a)),bg=bgs[0],bg2=bgs.find(c=>c!==bg&&d2(labHex(c),labHex(bg))>20*20)||bg;
-  const pat=pass===0?'solid':pk(r,['dots','horizon','horizon','solid']);
-  cols.BG=bg;cols.BG2=pat==='horizon'?'#7cc576':bg2;
-  for(let i=0;i<N;i++){if(keys[i])continue;const x=i%w,y=(i-x)/w;
-    const alt=pat==='dots'?((x%6===1&&y%6===1)||(x%6===4&&y%6===4)):pat==='horizon'?y>=h*.82:false;
-    keys[i]=alt?'BG2':'BG'}
+  cols.BG=BGS.slice().sort((a,b)=>far(b)-far(a))[0];
   // one palette entry per distinct colour; near-identical colours merge so no two cups look alike
-  const pal=[],labs=[],idx={};const g=new Int16Array(N);
-  for(let i=0;i<N;i++){const q=keys[i];if(!(q in idx)){const L1=labHex(cols[q]);let j=labs.findIndex(L2=>d2(L1,L2)<13*13);if(j<0){j=pal.length;pal.push(cols[q]);labs.push(L1)}idx[q]=j}g[i]=idx[q]}
+  const pal=[],labs=[],idx={},g=new Int16Array(N);
+  for(let i=0;i<N;i++){const q=shade[i]||'BG';if(!(q in idx)){const L1=labHex(cols[q]);let j=labs.findIndex(L2=>d2(L1,L2)<15*15);if(j<0){j=pal.length;pal.push(cols[q]);labs.push(L1)}idx[q]=j}g[i]=idx[q]}
   return {name,w,h,g,pal,slots:k<2?4:(n%4===0?4:3)};
 }
 const mainLevel=n=>Object.assign(n<ARTS.length?parseArt(ARTS[n]):spriteLevel(n),{seed:hash('main'+n)});
@@ -275,10 +285,9 @@ function mkBoard(L){
   const B={w,h,g,out:new Uint8Array(w*h),lists,left:lists.reduce((s,l)=>s+l.length,0)};
   const st=[];for(let i=0;i<g.length;i++){const x=i%w,y=(i-x)/w;if(g[i]<0&&(x===0||y===0||x===w-1||y===h-1)){B.out[i]=1;st.push(i)}}
   flood(B,st);
-  // ants go for the nearest pixel they can reach. Each cup space sits under its own stretch of the board,
-  // so distance is measured from that spot. Lists are sorted nearest-first once per level and shared.
+  // ants go for the nearest pixel they can reach, measured from roughly where their cup space sits under the board. Lists are sorted nearest-first once per level and shared.
   if(!L._ord){const S=L.slots||4;L._ord=[];
-    for(let k=0;k<S;k++){const hx=(k+.5)/S*w-.5,hy=h+1,d=i=>{const x=i%w,y=(i-x)/w;return(x-hx)**2+(y-hy)**2};
+    for(let k=0;k<S;k++){const hx=(w-1)/2+(k-(S-1)/2)*w*.2,hy=h+1,d=i=>{const x=i%w,y=(i-x)/w;return(x-hx)**2+(y-hy)**2};
       L._ord.push(lists.map(l=>l.slice().sort((a,b)=>d(a)-d(b)||a-b)))}}
   B.ord=L._ord;B.ptr=L._ord.map(o=>o.map(()=>0));
   return B;
@@ -403,7 +412,7 @@ function start(L,key,c,target,cols){
   layout();
 }
 function startMain(n){start(mainLevel(n),'main'+n,{kind:'main',n},targetFor(n))}
-function startCustom(i){const d=prog.custom[i];if(!d)return;const cols=d.v===3&&d.cols?Object.assign(d.cols.map(c=>c.slice()),{fail:d.fail}):null;start({name:d.name,w:d.w,h:d.h,g:decG(d.g),pal:d.pal,slots:d.slots,seed:hash('c'+d.id)},'c'+d.id,{kind:'custom',i},d.diff??.4,cols)}
+function startCustom(i){const d=prog.custom[i];if(!d)return;const cols=d.v===4&&d.cols?Object.assign(d.cols.map(c=>c.slice()),{fail:d.fail}):null;start({name:d.name,w:d.w,h:d.h,g:decG(d.g),pal:d.pal,slots:d.slots,seed:hash('c'+d.id)},'c'+d.id,{kind:'custom',i},d.diff??.4,cols)}
 const restart=()=>cur.kind==='main'?startMain(cur.n):startCustom(cur.i);
 
 function layout(){
@@ -418,7 +427,7 @@ function layout(){
   const cell=Math.max(3,Math.min((W-20)/G.w,(boardH-16)/G.h));
   const bw=cell*G.w,bh=cell*G.h;
   Lay={W,H,cs,tc,cell,bx:(W-bw)/2,by:Math.max(8,(boardH-bh)/2),bw,bh,
-       slotY:boardH+slotH/2+2,slotX:i=>bw/S>=cs*1.12?(W-bw)/2+(i+.5)*bw/S:W/2+(i-(S-1)/2)*cs*1.16,
+       slotY:boardH+slotH/2+2,slotX:i=>W/2+(i-(S-1)/2)*cs*1.16,
        trayTop:H-trayH,frontY:H-trayH+tc*.55+8,colX:j=>W/2+(j-(C-1)/2)*colW,colW};
   for(const[i,cup]of G.slots.entries())if(cup){cup.tx=Lay.slotX(i);cup.ty=Lay.slotY}
 }
@@ -699,7 +708,7 @@ $('#mkGo').onclick=()=>{
   setTimeout(()=>{
     const name=($('#mkName').value||'My picture').trim().slice(0,40),id=Date.now().toString(36);
     const cols=buildCups({...mkLevel,name,seed:hash('c'+id)},hash('c'+id),mkDiff);
-    prog.custom.push({v:3,id,name,w:mkLevel.w,h:mkLevel.h,g:encG(mkLevel.g),pal:mkLevel.pal,slots:mkLevel.slots,diff:mkDiff,cols,fail:cols.fail});
+    prog.custom.push({v:4,id,name,w:mkLevel.w,h:mkLevel.h,g:encG(mkLevel.g),pal:mkLevel.pal,slots:mkLevel.slots,diff:mkDiff,cols,fail:cols.fail});
     save();$('#mkGo').disabled=false;startCustom(prog.custom.length-1);
   },30);
 };
