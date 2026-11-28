@@ -197,7 +197,7 @@ function genLevel(n){
       if(g[i]>=0&&Math.hypot(x-px,y-py)<=rad){const li=Math.min(nl-1,Math.floor((dep[i]-1)/D*nl)+1),set=layers[li];g[i]=set[Math.floor(r()*set.length)]}}}}
   return {name:PAT_NAMES[pat]+' '+(n+1),w,h,g,pal,slots:k<2?4:(n%4===0?4:3)};
 }
-const mainLevel=n=>n<ARTS.length?parseArt(ARTS[n]):genLevel(n);
+const mainLevel=n=>Object.assign(n<ARTS.length?parseArt(ARTS[n]):genLevel(n),{seed:hash('main'+n)});
 
 /* ---------- board rules: a pixel is reachable when it touches the edge or eaten-out space joined to the edge ---------- */
 function mkBoard(L){
@@ -210,7 +210,11 @@ function mkBoard(L){
   const dep=new Int16Array(w*h).fill(-1),q=[];
   for(let i=0;i<g.length;i++){const x=i%w,y=(i-x)/w;if(B.out[i]){dep[i]=0;q.push(i)}else if(x===0||y===0||x===w-1||y===h-1){dep[i]=1;q.push(i)}}
   for(let k=0;k<q.length;k++){const i=q[k],x=i%w;for(const j of[x>0?i-1:-1,x<w-1?i+1:-1,i-w,i+w])if(j>=0&&j<g.length&&dep[j]<0){dep[j]=dep[i]+1;q.push(j)}}
-  const sc=i=>{const x=i%w;return -dep[i]*100000+((i-x)/w)*100-Math.abs(x-cx)};
+  // each colony favours its own side of the picture, with some scatter, but still mostly works from the outside in.
+  // Seeded per level so the level builder and the real game agree on what the ants will do.
+  const r=rngOf((L.seed||1)*31+7),cy=(h-1)/2,R=Math.max(w,h)/2,jit=new Float32Array(w*h).map(()=>r());
+  const pref=L.pal.map(()=>{const a=r()*Math.PI*2;return[Math.cos(a),Math.sin(a)]});
+  const sc=i=>{const x=i%w,y=(i-x)/w,c=g[i],[px,py]=pref[c];return -dep[i]+((x-cx)*px+(y-cy)*py)/R*2.4+jit[i]*1.2};
   lists.forEach(l=>l.sort((a,b)=>sc(b)-sc(a)));
   return B;
 }
@@ -280,7 +284,7 @@ function mutate(seq,r,maxCap){
   return s;
 }
 function buildCups(L,seed,target){
-  const r=rngOf(seed),S=L.slots,big=L.w*L.h>1100,RUNS=big?5:8,ROUNDS=big?24:60;
+  const r=rngOf(seed),S=L.slots,big=L.w*L.h>1100,RUNS=big?5:8,ROUNDS=big?20:40;
   let{seq,cap}=chunks(L,r);
   const nCols=seq.length<10||target>.3?3:4,maxCap=cap;
   const deal=s=>{const cols=Array.from({length:nCols},()=>[]);for(const x of s){const m=Math.min(...cols.map(c=>c.length));const o=cols.map((_,i)=>i).filter(i=>cols[i].length<=m+1);cols[o[Math.floor(r()*o.length)]].push({c:x.c,n:x.n})}return cols};
@@ -322,7 +326,7 @@ function start(L,key,c,target,cols){
   const B=mkBoard(L);
   G={L,B,w:L.w,h:L.h,res:new Uint8Array(L.w*L.h),total:B.left,
      cols:cols.map(col=>col.map(s=>({c:s.c,cap:s.n}))),slots:new Array(L.slots).fill(null),ants:[],state:'play',shake:0,tapped:0,
-     light:L.pal.map(p=>mix(p,'#ffffff',.45)),dark:L.pal.map(p=>mix(p,'#000000',.22)),edge:L.pal.map(p=>mix(p,'#1c1410',lum(p)>.6?.55:.45))};
+     light:L.pal.map(p=>mix(p,'#ffffff',.3)),dark:L.pal.map(p=>mix(p,'#000000',.14)),edge:L.pal.map(p=>mix(p,'#1c1410',lum(p)>.6?.55:.45))};
   particles=[];
   $('#lvlName').textContent=(c.kind==='main'?'Level '+(c.n+1)+' · ':'')+L.name;
   $('#tag').textContent=tagFor(cols.fail??target);
@@ -331,7 +335,7 @@ function start(L,key,c,target,cols){
   layout();
 }
 function startMain(n){start(mainLevel(n),'main'+n,{kind:'main',n},targetFor(n))}
-function startCustom(i){const d=prog.custom[i];if(!d)return;const cols=d.cols&&Object.assign(d.cols.map(c=>c.slice()),{fail:d.fail});start({name:d.name,w:d.w,h:d.h,g:decG(d.g),pal:d.pal,slots:d.slots},'c'+d.id,{kind:'custom',i},d.diff??.4,cols)}
+function startCustom(i){const d=prog.custom[i];if(!d)return;const cols=d.v===2&&d.cols?Object.assign(d.cols.map(c=>c.slice()),{fail:d.fail}):null;start({name:d.name,w:d.w,h:d.h,g:decG(d.g),pal:d.pal,slots:d.slots,seed:hash('c'+d.id)},'c'+d.id,{kind:'custom',i},d.diff??.4,cols)}
 const restart=()=>cur.kind==='main'?startMain(cur.n):startCustom(cur.i);
 
 function layout(){
@@ -397,7 +401,7 @@ function along(pts,d){for(let k=1;k<pts.length;k++){const[ax,ay]=pts[k-1],[bx,by
 function step(dt){
   const L=Lay;if(!G||!L)return;
   if(G.shake>0)G.shake-=dt;
-  const speed=Math.max(300,L.W*.95);
+  const speed=Math.max(300,L.W*.95)*(G.cols.some(c=>c.length)?.7:1);
   for(const cup of G.slots){
     if(!cup)continue;
     cup.x+=(cup.tx-cup.x)*Math.min(1,dt*14);cup.y+=(cup.ty-cup.y)*Math.min(1,dt*14);
@@ -486,15 +490,17 @@ function draw(){
   ctx.restore();
   // a tan board under the picture so light colours stand out from the cloth; cleared squares show as empty slots
   ctx.fillStyle='#c9b28a';rr(bx-2,by-2,bw+4,bh+4,6);ctx.fill();
-  const gap=cell>=8?1:.5,rad=cell>=12?cell*.2:cell>=7?1.5:0,s2=cell-2*gap;
-  for(let i=0;i<g.length;i++){const x=bx+(i%G.w)*cell,y=by+Math.floor(i/G.w)*cell,c=g[i];
-    if(c<0){if(cell>=7){ctx.fillStyle='#b89d72';rr(x+gap+1,y+gap+1,s2-2,s2-2,rad);ctx.fill()}continue}
-    rr(x+gap,y+gap,s2,s2,rad);ctx.fillStyle=G.L.pal[c];ctx.fill();
-    if(cell>=7){
-      ctx.fillStyle=G.light[c];ctx.fillRect(x+gap+s2*.18,y+gap+s2*.12,s2*.42,Math.max(1,s2*.13));
-      ctx.fillStyle=G.dark[c];ctx.fillRect(x+gap+s2*.12,y+gap+s2*.8,s2*.76,Math.max(1,s2*.1));
-    }
-    ctx.lineWidth=cell>=10?1.4:1;ctx.strokeStyle=G.edge[c];rr(x+gap+.5,y+gap+.5,s2-1,s2-1,rad);ctx.stroke();
+  const bv=Math.max(1,Math.round(cell*.09)),ln=Math.max(1,Math.round(cell*.1)),W1=G.w,N1=g.length;
+  for(let i=0;i<N1;i++){const gx=i%W1,x=bx+gx*cell,y=by+((i-gx)/W1)*cell,c=g[i];
+    if(c<0){if(cell>=7){ctx.fillStyle='#b89d72';rr(x+2,y+2,cell-4,cell-4,Math.min(3,cell*.2));ctx.fill()}continue}
+    ctx.fillStyle=G.L.pal[c];ctx.fillRect(x,y,cell+.5,cell+.5);
+    if(cell>=6){ctx.fillStyle=G.light[c];ctx.fillRect(x,y,cell,bv);ctx.fillRect(x,y,bv,cell);
+      ctx.fillStyle=G.dark[c];ctx.fillRect(x,y+cell-bv,cell,bv);ctx.fillRect(x+cell-bv,y,bv,cell)}
+    ctx.fillStyle=G.edge[c];
+    if(gx===0||g[i-1]!==c)ctx.fillRect(x,y,ln,cell);
+    if(gx===W1-1||g[i+1]!==c)ctx.fillRect(x+cell-ln,y,ln,cell);
+    if(i<W1||g[i-W1]!==c)ctx.fillRect(x,y,cell,ln);
+    if(i+W1>=N1||g[i+W1]!==c)ctx.fillRect(x,y+cell-ln,cell,ln);
     if(G.res[i]){ctx.fillStyle='rgba(255,255,255,.4)';ctx.fillRect(x,y,cell,cell)}
   }
   const sh=G.shake>0?Math.sin(G.shake*60)*5:0;
@@ -629,8 +635,8 @@ $('#mkGo').onclick=()=>{
   $('#mkGo').disabled=true;$('#mkMsg').textContent='Setting the table…';
   setTimeout(()=>{
     const name=($('#mkName').value||'My picture').trim().slice(0,40),id=Date.now().toString(36);
-    const cols=buildCups({...mkLevel,name},hash('c'+id),mkDiff);
-    prog.custom.push({id,name,w:mkLevel.w,h:mkLevel.h,g:encG(mkLevel.g),pal:mkLevel.pal,slots:mkLevel.slots,diff:mkDiff,cols,fail:cols.fail});
+    const cols=buildCups({...mkLevel,name,seed:hash('c'+id)},hash('c'+id),mkDiff);
+    prog.custom.push({v:2,id,name,w:mkLevel.w,h:mkLevel.h,g:encG(mkLevel.g),pal:mkLevel.pal,slots:mkLevel.slots,diff:mkDiff,cols,fail:cols.fail});
     save();$('#mkGo').disabled=false;startCustom(prog.custom.length-1);
   },30);
 };
