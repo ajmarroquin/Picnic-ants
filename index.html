@@ -110,7 +110,7 @@ textarea{font:500 14px ui-monospace,monospace;width:100%;height:84px;padding:10p
 </div></div>
 
 <div class="ov" id="ovMove" hidden><div class="card">
-  <div class="row" style="justify-content:space-between"><h2>Move my progress</h2><button class="btn" data-close>Close</button></div>
+  <div class="row" style="justify-content:space-between"><h2>We’ve moved!</h2><button class="btn" data-close>Not now</button></div>
   <p id="mvText"></p>
   <div id="mvLink"><div class="row" style="margin-bottom:16px"><button class="btn red" id="mvGo" disabled>Move to the new site</button></div></div>
   <h3 id="mvHead">Playing from an iPhone or iPad Home Screen icon?</h3>
@@ -635,9 +635,9 @@ async function makeCode(){
   return'pa1'+kind+'.'+btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 }
 $('#mvAddr').textContent=NEW_HOME.replace(/^https:\/\/|\/$/g,'');
-$('#bMove').onclick=async()=>{
+async function openMove(){
   const lv=Object.keys(prog.done||{}).length,pics=prog.custom.length,icon=navigator.standalone===true;
-  $('#mvText').textContent='You have '+lv+' cleared level'+(lv===1?'':'s')+(pics?' and '+pics+' picture'+(pics===1?'':'s'):'')+' to take with you. Your progress here stays too.';
+  $('#mvText').textContent='Picnic Ants has a new home. '+(!lv&&!pics?'Come play there from now on.':'You have '+lv+' cleared level'+(lv===1?'':'s')+(pics?' and '+pics+' picture'+(pics===1?'':'s'):'')+' to take with you. Your progress here stays too.');
   // an iPhone Home Screen app opens other sites in a view whose storage the new icon can't see, so only the code works there
   $('#mvLink').hidden=$('#mvHead').hidden=icon;
   $('#mvGo').disabled=$('#mvCopy').disabled=true;$('#mvMsg').textContent='';$('#ovMove').hidden=false;
@@ -645,7 +645,8 @@ $('#bMove').onclick=async()=>{
   $('#mvCode').value=code;
   $('#mvGo').onclick=()=>{location.href=NEW_HOME+'#save='+code};
   $('#mvGo').disabled=$('#mvCopy').disabled=false;
-};
+}
+$('#bMove').onclick=openMove;
 $('#mvCopy').onclick=async()=>{
   const t=$('#mvCode');
   try{await navigator.clipboard.writeText(t.value);$('#mvMsg').textContent='Copied'}
@@ -760,6 +761,7 @@ $('#mkGo').onclick=()=>{
 window.__picnic={get G(){return G},mainLevel,buildCups,sim,greedy,planned,targetFor,TOTAL,tapCol,startMain,pick,expCount,pixelate};
 startMain(Math.min(prog.best,TOTAL-1));
 requestAnimationFrame(loop);
+openMove(); // on every visit; the yellow bar opens it again after Not now
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
