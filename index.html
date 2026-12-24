@@ -75,6 +75,9 @@ input[type=text]{font:500 16px Fredoka,system-ui,sans-serif;width:100%;padding:1
 .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0 4px}
 .seg button{font:600 15px Fredoka,system-ui,sans-serif;min-height:42px;border:2px solid #e2cfa9;border-radius:12px;background:#fff;color:var(--ink);cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+textarea{font:500 14px ui-monospace,monospace;width:100%;height:84px;padding:10px 12px;border:2px solid #e2cfa9;border-radius:12px;background:#fff;color:var(--ink);margin:6px 0 12px;resize:none;-webkit-user-select:text;user-select:text}
+.moved{display:flex;align-items:center;gap:10px;margin:8px 0 0;padding:6px 6px 6px 14px;border-radius:16px;background:#ffd23f;font-weight:600;font-size:15px;line-height:1.2}
+.moved span{flex:1}
 </style>
 </head>
 <body>
@@ -86,6 +89,7 @@ input[type=text]{font:500 16px Fredoka,system-ui,sans-serif;width:100%;padding:1
     <button class="btn" id="bRetry">Restart</button>
     <button class="btn red" id="bPhoto">Photo</button>
   </header>
+  <div class="moved"><span>Picnic Ants has a new home</span><button class="btn red" id="bMove">Move my progress</button></div>
   <div class="sub"><span id="lvlName">Level 1</span><span class="tag" id="tag"></span><div class="bar"><i id="prog"></i></div></div>
   <div class="sub" style="margin-top:0"><span id="hint"></span></div>
   <div id="stage"><canvas id="cv"></canvas></div>
@@ -103,6 +107,16 @@ input[type=text]{font:500 16px Fredoka,system-ui,sans-serif;width:100%;padding:1
   <div class="mine" id="mine"></div>
   <h3>Picnic levels</h3>
   <div class="grid" id="lvGrid"></div>
+</div></div>
+
+<div class="ov" id="ovMove" hidden><div class="card">
+  <div class="row" style="justify-content:space-between"><h2>Move my progress</h2><button class="btn" data-close>Close</button></div>
+  <p id="mvText"></p>
+  <div id="mvLink"><div class="row" style="margin-bottom:16px"><button class="btn red" id="mvGo" disabled>Move to the new site</button></div></div>
+  <h3 id="mvHead">Playing from an iPhone or iPad Home Screen icon?</h3>
+  <p class="muted">The icon keeps its own progress, so carry it over with a code:<br>1. Copy the code here.<br>2. In Safari, open <b id="mvAddr"></b><br>3. Tap Share, then Add to Home Screen.<br>4. Open the new icon, tap Levels, then Bring in progress, and paste.</p>
+  <textarea id="mvCode" readonly aria-label="Progress code"></textarea>
+  <div class="row"><span class="muted" id="mvMsg"></span><button class="btn" id="mvCopy" disabled>Copy code</button></div>
 </div></div>
 
 <div class="ov" id="ovPhoto" hidden><div class="card">
@@ -607,6 +621,36 @@ $('#lvGrid').addEventListener('click',e=>{const b=e.target.closest('button[data-
 $('#bLevels').onclick=openLevels;$('#endLevels').onclick=openLevels;
 $('#bRetry').onclick=restart;
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('.ov').hidden=true);
+
+/* ---------- move to the new site ----------
+   Browsers keep saved progress separate for each address, so the new site can't read this page's save. This page
+   hands it over in the link, after the #, which browsers don't send to the server. Nothing is deleted here.
+   Code format: "pa1z." + base64url(deflate(JSON)), or "pa1j." + base64url(JSON) in browsers that can't compress. */
+const NEW_HOME='https://nitrogamesmania.com/picnic-ants/';
+async function makeCode(){
+  let bytes=new TextEncoder().encode(JSON.stringify(prog)),kind='j';
+  if('CompressionStream' in window&&'DecompressionStream' in window){
+    bytes=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());kind='z'}
+  let bin='';for(let i=0;i<bytes.length;i+=8192)bin+=String.fromCharCode(...bytes.subarray(i,i+8192));
+  return'pa1'+kind+'.'+btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+$('#mvAddr').textContent=NEW_HOME.replace(/^https:\/\/|\/$/g,'');
+$('#bMove').onclick=async()=>{
+  const lv=Object.keys(prog.done||{}).length,pics=prog.custom.length,icon=navigator.standalone===true;
+  $('#mvText').textContent='You have '+lv+' cleared level'+(lv===1?'':'s')+(pics?' and '+pics+' picture'+(pics===1?'':'s'):'')+' to take with you. Your progress here stays too.';
+  // an iPhone Home Screen app opens other sites in a view whose storage the new icon can't see, so only the code works there
+  $('#mvLink').hidden=$('#mvHead').hidden=icon;
+  $('#mvGo').disabled=$('#mvCopy').disabled=true;$('#mvMsg').textContent='';$('#ovMove').hidden=false;
+  const code=await makeCode();
+  $('#mvCode').value=code;
+  $('#mvGo').onclick=()=>{location.href=NEW_HOME+'#save='+code};
+  $('#mvGo').disabled=$('#mvCopy').disabled=false;
+};
+$('#mvCopy').onclick=async()=>{
+  const t=$('#mvCode');
+  try{await navigator.clipboard.writeText(t.value);$('#mvMsg').textContent='Copied'}
+  catch(e){t.focus();t.select();$('#mvMsg').textContent='Press and hold the code to copy it'}
+};
 
 /* ---------- photo to pixel art ----------
    Box-average down to the grid (keeps the photo's shape), boost colour, cluster in Lab so colours
